@@ -1,0 +1,2060 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ACU Cafeteria – Order Online</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
+  <style>
+    :root {
+      --green: #16a34a;
+      --green-light: #dcfce7;
+      --green-dark: #14532d;
+      --orange: #ea580c;
+      --orange-light: #fff7ed;
+    }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', sans-serif; background: #f8faf8; color: #1a1a1a; }
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* Navbar */
+    .navbar { background: #fff; border-bottom: 2px solid #16a34a; position: sticky; top: 0; z-index: 100; }
+
+    /* Hero */
+    .hero-bg {
+      background: linear-gradient(135deg, #14532d 0%, #16a34a 50%, #ea580c 100%);
+      min-height: 380px;
+    }
+
+    /* Cards */
+    .card-hover { transition: transform .2s, box-shadow .2s; }
+    .card-hover:hover { transform: translateY(-4px); box-shadow: 0 12px 30px rgba(0,0,0,0.12); }
+
+    /* Category pill active */
+    .cat-pill.active { background: #16a34a; color: #fff; }
+    .cat-pill { cursor: pointer; transition: all .2s; }
+
+    /* Cart badge */
+    .cart-badge {
+      position: absolute; top: -6px; right: -6px;
+      background: #ea580c; color: #fff; font-size: 10px;
+      width: 18px; height: 18px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700;
+    }
+
+    /* Cart drawer */
+    .cart-drawer {
+      position: fixed; right: 0; top: 0; width: 380px; height: 100vh;
+      background: #fff; box-shadow: -4px 0 30px rgba(0,0,0,0.15);
+      z-index: 200; transform: translateX(100%);
+      transition: transform .3s ease; display: flex; flex-direction: column;
+    }
+    .cart-drawer.open { transform: translateX(0); }
+    .cart-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 199;
+    }
+    .cart-overlay.open { display: block; }
+
+    /* Status badge */
+    .status-pending    { background: #fef9c3; color: #854d0e; }
+    .status-confirmed  { background: #dbeafe; color: #1d4ed8; }
+    .status-preparing  { background: #fde68a; color: #92400e; }
+    .status-ready      { background: #d1fae5; color: #065f46; }
+    .status-completed  { background: #dcfce7; color: #14532d; }
+    .status-cancelled  { background: #fee2e2; color: #991b1b; }
+
+    /* Modal */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5); z-index: 300;
+      align-items: center; justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+
+    /* Toast */
+    #toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: #1a1a1a; color: #fff; padding: 12px 24px;
+      border-radius: 8px; font-size: 14px; z-index: 999;
+      opacity: 0; transition: opacity .3s; pointer-events: none;
+      max-width: 340px; text-align: center;
+    }
+    #toast.show { opacity: 1; }
+    #toast.success { background: #16a34a; }
+    #toast.error { background: #dc2626; }
+
+    /* Spinner */
+    .spinner { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Image placeholder */
+    .img-placeholder {
+      background: linear-gradient(135deg, #dcfce7, #bbf7d0);
+      display: flex; align-items: center; justify-content: center;
+      color: #16a34a; font-size: 2rem;
+    }
+
+    /* Food image */
+    .food-img {
+      width: 100%; height: 160px; object-fit: cover;
+      border-radius: 12px 12px 0 0;
+    }
+    .resto-img {
+      width: 100%; height: 180px; object-fit: cover;
+    }
+
+    /* Qty control */
+    .qty-btn { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all .15s; }
+
+    /* WhatsApp floating btn */
+    .wa-float {
+      position: fixed; bottom: 24px; right: 24px; z-index: 150;
+      background: #25d366; color: #fff; width: 56px; height: 56px;
+      border-radius: 50%; display: none; align-items: center; justify-content: center;
+      box-shadow: 0 4px 14px rgba(37,211,102,0.5); font-size: 24px; cursor: pointer;
+      transition: transform .2s;
+    }
+    .wa-float:hover { transform: scale(1.1); }
+    .wa-float.show { display: flex; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f1f1; }
+    ::-webkit-scrollbar-thumb { background: #16a34a; border-radius: 3px; }
+
+    @media (max-width: 640px) {
+      .cart-drawer { width: 100vw; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="navbar px-4 py-3 flex items-center justify-between">
+  <div class="flex items-center gap-2 cursor-pointer" onclick="showPage('home')">
+    <div class="w-9 h-9 bg-green-600 rounded-lg flex items-center justify-center">
+      <i class="fas fa-utensils text-white text-sm"></i>
+    </div>
+    <div>
+      <div class="font-bold text-green-700 text-sm leading-tight">ACU Cafeteria</div>
+      <div class="text-xs text-gray-400 leading-tight">Ajayi Crowther University</div>
+    </div>
+  </div>
+  <div class="flex items-center gap-3">
+    <!-- Search (desktop) -->
+    <div class="hidden md:flex items-center bg-gray-100 rounded-full px-3 py-2 gap-2">
+      <i class="fas fa-search text-gray-400 text-sm"></i>
+      <input id="navSearch" type="text" placeholder="Search food..." class="bg-transparent outline-none text-sm w-48" oninput="handleSearch(this.value)" />
+    </div>
+    <!-- Cart -->
+    <button onclick="toggleCart()" class="relative p-2 hover:bg-green-50 rounded-full transition-colors" id="cartBtn">
+      <i class="fas fa-shopping-cart text-gray-600 text-lg"></i>
+      <span class="cart-badge hidden" id="cartBadge">0</span>
+    </button>
+    <!-- Auth -->
+    <div id="authNavLoggedOut" class="flex gap-2">
+      <button onclick="showPage('login')" class="text-sm text-green-700 font-medium hover:underline">Login</button>
+      <button onclick="showPage('register')" class="text-sm bg-green-600 text-white px-3 py-1.5 rounded-full hover:bg-green-700 transition-colors">Sign Up</button>
+    </div>
+    <div id="authNavLoggedIn" class="hidden items-center gap-2">
+      <button onclick="showPage('orders')" class="text-sm text-gray-600 hover:text-green-700 transition-colors">
+        <i class="fas fa-receipt mr-1"></i>Orders
+      </button>
+      <div class="relative group">
+        <button class="flex items-center gap-1.5 text-sm font-medium text-gray-700 hover:text-green-700">
+          <div class="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
+            <i class="fas fa-user text-green-600 text-xs"></i>
+          </div>
+          <span id="navUserName">User</span>
+          <i class="fas fa-chevron-down text-xs"></i>
+        </button>
+        <div class="absolute right-0 top-10 bg-white border rounded-xl shadow-lg py-2 w-44 hidden group-hover:block z-50">
+          <div class="px-4 py-1 text-xs text-gray-400 border-b mb-1" id="navUserEmail"></div>
+          <button onclick="showPage('orders')" class="w-full text-left px-4 py-2 text-sm hover:bg-green-50 text-gray-700">
+            <i class="fas fa-receipt mr-2 text-green-600"></i>My Orders
+          </button>
+          <button onclick="showAdminIfAdmin()" id="adminNavBtn" class="hidden w-full text-left px-4 py-2 text-sm hover:bg-green-50 text-gray-700">
+            <i class="fas fa-cog mr-2 text-orange-500"></i>Admin Panel
+          </button>
+          <button onclick="logout()" class="w-full text-left px-4 py-2 text-sm hover:bg-red-50 text-red-500">
+            <i class="fas fa-sign-out-alt mr-2"></i>Logout
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<!-- ======== PAGES ======== -->
+
+<!-- HOME PAGE -->
+<div id="page-home" class="page active">
+  <!-- Hero -->
+  <div class="hero-bg flex flex-col items-center justify-center text-center px-4 py-16 relative overflow-hidden">
+    <div class="absolute inset-0 opacity-10" style="background-image: url('data:image/svg+xml,<svg width=\"60\" height=\"60\" viewBox=\"0 0 60 60\" xmlns=\"http://www.w3.org/2000/svg\"><g fill=\"none\" fill-rule=\"evenodd\"><g fill=\"%23ffffff\" fill-opacity=\"0.4\"><path d=\"M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z\"/></g></g></svg>');"></div>
+    <div class="relative z-10">
+      <span class="bg-white/20 text-white text-xs font-semibold px-3 py-1 rounded-full mb-4 inline-block">
+        🍽️ ACU Campus Food Ordering
+      </span>
+      <h1 class="text-3xl md:text-5xl font-extrabold text-white mb-3 leading-tight">
+        Hungry? Order Ahead.<br/>
+        <span class="text-yellow-300">Skip the Queue!</span>
+      </h1>
+      <p class="text-green-100 text-base md:text-lg mb-8 max-w-lg mx-auto">
+        Browse your favourite campus cafeterias, add to cart and order via WhatsApp — all in one place.
+      </p>
+      <!-- Search bar -->
+      <div class="flex items-center bg-white rounded-2xl shadow-2xl overflow-hidden max-w-md w-full mx-auto">
+        <div class="px-4">
+          <i class="fas fa-search text-gray-400"></i>
+        </div>
+        <input id="heroSearch" type="text" placeholder="Search for food, cafeteria..."
+          class="flex-1 py-4 outline-none text-gray-700 text-sm"
+          oninput="handleSearch(this.value)" />
+        <button onclick="handleSearch(document.getElementById('heroSearch').value)"
+          class="bg-green-600 text-white px-5 py-4 font-semibold text-sm hover:bg-green-700 transition-colors">
+          Search
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Category filter -->
+  <div class="bg-white border-b sticky top-14 z-40 overflow-x-auto">
+    <div class="flex gap-2 px-4 py-3 w-max">
+      <button class="cat-pill active flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-medium border border-green-200 text-gray-700 hover:border-green-500" onclick="filterCategory('all', this)">
+        🍽️ All
+      </button>
+      <button class="cat-pill flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-medium border border-gray-200 text-gray-700 hover:border-green-500" onclick="filterCategory('rice', this)">
+        🍚 Rice
+      </button>
+      <button class="cat-pill flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-medium border border-gray-200 text-gray-700 hover:border-green-500" onclick="filterCategory('fast food', this)">
+        🍟 Fast Food
+      </button>
+      <button class="cat-pill flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-medium border border-gray-200 text-gray-700 hover:border-green-500" onclick="filterCategory('snacks', this)">
+        🥪 Snacks
+      </button>
+      <button class="cat-pill flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-medium border border-gray-200 text-gray-700 hover:border-green-500" onclick="filterCategory('protein', this)">
+        🍗 Protein
+      </button>
+      <button class="cat-pill flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-medium border border-gray-200 text-gray-700 hover:border-green-500" onclick="filterCategory('main', this)">
+        🥘 Main
+      </button>
+      <button class="cat-pill flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-medium border border-gray-200 text-gray-700 hover:border-green-500" onclick="filterCategory('drinks', this)">
+        🥤 Drinks
+      </button>
+    </div>
+  </div>
+
+  <!-- Restaurants list -->
+  <div class="max-w-6xl mx-auto px-4 py-8">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h2 class="text-xl font-bold text-gray-800">Campus Cafeterias</h2>
+        <p class="text-gray-500 text-sm mt-0.5">Order from your favourite campus spot</p>
+      </div>
+      <div id="searchResultsLabel" class="hidden text-sm text-orange-600 font-medium bg-orange-50 px-3 py-1.5 rounded-full"></div>
+    </div>
+    <div id="restaurantGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      <!-- Loaded dynamically -->
+      <div class="col-span-full flex justify-center py-12">
+        <i class="fas fa-circle-notch spinner text-green-500 text-3xl"></i>
+      </div>
+    </div>
+  </div>
+
+  <!-- How it works -->
+  <div class="bg-green-700 text-white py-14 px-4">
+    <div class="max-w-5xl mx-auto text-center">
+      <h2 class="text-2xl font-bold mb-2">How It Works</h2>
+      <p class="text-green-200 mb-10 text-sm">Simple, fast and convenient ordering in 4 steps</p>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+        <div class="flex flex-col items-center gap-3">
+          <div class="w-14 h-14 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">📋</div>
+          <p class="font-semibold text-sm">Browse Menu</p>
+          <p class="text-green-200 text-xs">Pick your cafeteria and choose food items</p>
+        </div>
+        <div class="flex flex-col items-center gap-3">
+          <div class="w-14 h-14 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">🛒</div>
+          <p class="font-semibold text-sm">Add to Cart</p>
+          <p class="text-green-200 text-xs">Select quantity and manage your cart</p>
+        </div>
+        <div class="flex flex-col items-center gap-3">
+          <div class="w-14 h-14 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">💳</div>
+          <p class="font-semibold text-sm">Make Payment</p>
+          <p class="text-green-200 text-xs">Pay into the cafeteria account & upload receipt</p>
+        </div>
+        <div class="flex flex-col items-center gap-3">
+          <div class="w-14 h-14 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">📱</div>
+          <p class="font-semibold text-sm">Send via WhatsApp</p>
+          <p class="text-green-200 text-xs">Confirm order on WhatsApp & track status</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- RESTAURANT DETAIL PAGE -->
+<div id="page-restaurant" class="page">
+  <div id="restaurantDetail">
+    <div class="flex justify-center py-16">
+      <i class="fas fa-circle-notch spinner text-green-500 text-3xl"></i>
+    </div>
+  </div>
+</div>
+
+<!-- LOGIN PAGE -->
+<div id="page-login" class="page">
+  <div class="min-h-screen flex items-center justify-center px-4 py-12 bg-gradient-to-br from-green-50 to-white">
+    <div class="w-full max-w-md">
+      <div class="text-center mb-8">
+        <div class="w-16 h-16 bg-green-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+          <i class="fas fa-utensils text-white text-2xl"></i>
+        </div>
+        <h1 class="text-2xl font-bold text-gray-800">Welcome Back!</h1>
+        <p class="text-gray-500 text-sm mt-1">Login to your ACU Cafeteria account</p>
+      </div>
+      <div class="bg-white rounded-2xl shadow-lg p-8 border border-gray-100">
+        <form id="loginForm" onsubmit="handleLogin(event)">
+          <div class="mb-5">
+            <label class="block text-sm font-medium text-gray-700 mb-1.5">Email Address</label>
+            <div class="relative">
+              <i class="fas fa-envelope absolute left-3 top-3.5 text-gray-400 text-sm"></i>
+              <input type="email" id="loginEmail" required placeholder="yourname@acu.edu.ng"
+                class="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 text-sm" />
+            </div>
+          </div>
+          <div class="mb-6">
+            <label class="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
+            <div class="relative">
+              <i class="fas fa-lock absolute left-3 top-3.5 text-gray-400 text-sm"></i>
+              <input type="password" id="loginPassword" required placeholder="Enter password"
+                class="w-full pl-10 pr-10 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 text-sm" />
+              <button type="button" onclick="togglePwd('loginPassword')" class="absolute right-3 top-3.5 text-gray-400 hover:text-gray-600">
+                <i class="fas fa-eye text-sm"></i>
+              </button>
+            </div>
+          </div>
+          <button type="submit" id="loginBtn"
+            class="w-full bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-700 transition-colors flex items-center justify-center gap-2">
+            <i class="fas fa-sign-in-alt"></i> Login
+          </button>
+        </form>
+        <p class="text-center text-sm text-gray-500 mt-5">
+          Don't have an account?
+          <button onclick="showPage('register')" class="text-green-600 font-semibold hover:underline">Sign Up</button>
+        </p>
+        <div class="mt-4 p-3 bg-blue-50 rounded-lg text-xs text-blue-600 text-center">
+          <strong>Admin Demo:</strong> admin@acu.edu.ng / admin123
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- REGISTER PAGE -->
+<div id="page-register" class="page">
+  <div class="min-h-screen flex items-center justify-center px-4 py-12 bg-gradient-to-br from-green-50 to-white">
+    <div class="w-full max-w-md">
+      <div class="text-center mb-8">
+        <div class="w-16 h-16 bg-green-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+          <i class="fas fa-user-plus text-white text-2xl"></i>
+        </div>
+        <h1 class="text-2xl font-bold text-gray-800">Create Account</h1>
+        <p class="text-gray-500 text-sm mt-1">Join ACU Cafeteria online ordering</p>
+      </div>
+      <div class="bg-white rounded-2xl shadow-lg p-8 border border-gray-100">
+        <form id="registerForm" onsubmit="handleRegister(event)">
+          <div class="grid grid-cols-1 gap-4 mb-4">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1.5">Full Name *</label>
+              <div class="relative">
+                <i class="fas fa-user absolute left-3 top-3.5 text-gray-400 text-sm"></i>
+                <input type="text" id="regName" required placeholder="e.g. Amara Johnson"
+                  class="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 text-sm" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1.5">Email Address *</label>
+              <div class="relative">
+                <i class="fas fa-envelope absolute left-3 top-3.5 text-gray-400 text-sm"></i>
+                <input type="email" id="regEmail" required placeholder="yourname@acu.edu.ng"
+                  class="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 text-sm" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1.5">Phone Number *</label>
+              <div class="relative">
+                <i class="fas fa-phone absolute left-3 top-3.5 text-gray-400 text-sm"></i>
+                <input type="tel" id="regPhone" required placeholder="08012345678"
+                  class="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 text-sm" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1.5">Matric Number <span class="text-gray-400">(optional)</span></label>
+              <div class="relative">
+                <i class="fas fa-id-card absolute left-3 top-3.5 text-gray-400 text-sm"></i>
+                <input type="text" id="regMatric" placeholder="e.g. ACU/20/CSC/001"
+                  class="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 text-sm" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1.5">Hostel <span class="text-gray-400">(optional)</span></label>
+              <div class="relative">
+                <i class="fas fa-building absolute left-3 top-3.5 text-gray-400 text-sm"></i>
+                <select id="regHostel" class="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 text-sm appearance-none">
+                  <option value="">Select hostel</option>
+                  <optgroup label="Female Hostels">
+                    <option value="UFH">UFH</option>
+                    <option value="DLW">DLW</option>
+                    <option value="Premium Female">Premium Female</option>
+                  </optgroup>
+                  <optgroup label="Male Hostels">
+                    <option value="Ibadan">Ibadan</option>
+                    <option value="Lagos">Lagos</option>
+                    <option value="Premium Male">Premium Male</option>
+                  </optgroup>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1.5">Password *</label>
+              <div class="relative">
+                <i class="fas fa-lock absolute left-3 top-3.5 text-gray-400 text-sm"></i>
+                <input type="password" id="regPassword" required placeholder="Min. 6 characters"
+                  class="w-full pl-10 pr-10 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 text-sm" />
+                <button type="button" onclick="togglePwd('regPassword')" class="absolute right-3 top-3.5 text-gray-400 hover:text-gray-600">
+                  <i class="fas fa-eye text-sm"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+          <button type="submit" id="registerBtn"
+            class="w-full bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-700 transition-colors flex items-center justify-center gap-2">
+            <i class="fas fa-user-plus"></i> Create Account
+          </button>
+        </form>
+        <p class="text-center text-sm text-gray-500 mt-5">
+          Already have an account?
+          <button onclick="showPage('login')" class="text-green-600 font-semibold hover:underline">Login</button>
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ORDERS PAGE -->
+<div id="page-orders" class="page">
+  <div class="max-w-3xl mx-auto px-4 py-8">
+    <div class="flex items-center gap-3 mb-6">
+      <button onclick="showPage('home')" class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100">
+        <i class="fas fa-arrow-left text-gray-600"></i>
+      </button>
+      <div>
+        <h1 class="text-xl font-bold text-gray-800">My Orders</h1>
+        <p class="text-gray-500 text-sm">Track your food orders</p>
+      </div>
+    </div>
+    <div id="ordersList">
+      <div class="flex justify-center py-12">
+        <i class="fas fa-circle-notch spinner text-green-500 text-3xl"></i>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ORDER DETAIL PAGE -->
+<div id="page-order-detail" class="page">
+  <div class="max-w-2xl mx-auto px-4 py-8">
+    <div class="flex items-center gap-3 mb-6">
+      <button onclick="showPage('orders')" class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100">
+        <i class="fas fa-arrow-left text-gray-600"></i>
+      </button>
+      <h1 class="text-xl font-bold text-gray-800">Order Details</h1>
+    </div>
+    <div id="orderDetailContent">
+      <div class="flex justify-center py-12">
+        <i class="fas fa-circle-notch spinner text-green-500 text-3xl"></i>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ADMIN PANEL -->
+<div id="page-admin" class="page">
+  <div class="flex h-screen overflow-hidden bg-gray-50">
+    <!-- Sidebar -->
+    <div class="w-64 bg-gray-900 flex flex-col flex-shrink-0">
+      <div class="p-5 border-b border-gray-700">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 bg-green-500 rounded-lg flex items-center justify-center">
+            <i class="fas fa-utensils text-white text-sm"></i>
+          </div>
+          <div>
+            <div class="text-white font-bold text-sm">ACU Admin</div>
+            <div class="text-gray-400 text-xs">Management Panel</div>
+          </div>
+        </div>
+      </div>
+      <nav class="flex-1 p-4 space-y-1">
+        <button onclick="showAdminTab('dashboard')" class="admin-nav-btn active w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium" data-tab="dashboard">
+          <i class="fas fa-chart-pie w-4"></i> Dashboard
+        </button>
+        <button onclick="showAdminTab('restaurants')" class="admin-nav-btn w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium" data-tab="restaurants">
+          <i class="fas fa-store w-4"></i> Restaurants
+        </button>
+        <button onclick="showAdminTab('menu')" class="admin-nav-btn w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium" data-tab="menu">
+          <i class="fas fa-list w-4"></i> Menu Items
+        </button>
+        <button onclick="showAdminTab('orders')" class="admin-nav-btn w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium" data-tab="orders">
+          <i class="fas fa-receipt w-4"></i> Orders
+        </button>
+        <button onclick="showAdminTab('users')" class="admin-nav-btn w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium" data-tab="users">
+          <i class="fas fa-users w-4"></i> Users
+        </button>
+      </nav>
+      <div class="p-4 border-t border-gray-700">
+        <button onclick="showPage('home')" class="w-full text-left flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-gray-400 hover:text-white hover:bg-gray-700 transition-colors">
+          <i class="fas fa-arrow-left"></i> Back to Site
+        </button>
+        <button onclick="logout()" class="w-full text-left flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-red-400 hover:text-white hover:bg-red-800 transition-colors mt-1">
+          <i class="fas fa-sign-out-alt"></i> Logout
+        </button>
+      </div>
+    </div>
+    <!-- Admin Content -->
+    <div class="flex-1 overflow-y-auto">
+      <div id="adminContent" class="p-6">
+        <div class="flex justify-center py-12">
+          <i class="fas fa-circle-notch spinner text-green-500 text-3xl"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CART DRAWER -->
+<div class="cart-overlay" id="cartOverlay" onclick="toggleCart()"></div>
+<div class="cart-drawer" id="cartDrawer">
+  <div class="flex items-center justify-between p-5 border-b">
+    <div>
+      <h2 class="font-bold text-gray-800 text-lg">Your Cart</h2>
+      <p class="text-xs text-gray-400" id="cartRestaurantLabel">No items yet</p>
+    </div>
+    <button onclick="toggleCart()" class="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200">
+      <i class="fas fa-times text-gray-500 text-sm"></i>
+    </button>
+  </div>
+  <div class="flex-1 overflow-y-auto p-5" id="cartItemsList">
+    <div class="flex flex-col items-center justify-center h-full text-center py-12">
+      <div class="text-5xl mb-3">🛒</div>
+      <p class="text-gray-400 text-sm">Your cart is empty.<br/>Browse a cafeteria to start ordering.</p>
+    </div>
+  </div>
+  <div class="border-t p-5" id="cartFooter" style="display:none">
+    <div class="flex justify-between items-center mb-4">
+      <span class="text-gray-600 font-medium">Total Amount</span>
+      <span class="text-xl font-bold text-green-700" id="cartTotal">₦0</span>
+    </div>
+    <div class="mb-3">
+      <label class="text-xs text-gray-500 mb-1 block">Delivery / Pickup Location (optional)</label>
+      <input id="cartDeliveryLocation" type="text" placeholder="e.g. Ibadan Hostel Room 12"
+        class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" />
+    </div>
+    <div class="mb-4">
+      <label class="text-xs text-gray-500 mb-1 block">Special Notes (optional)</label>
+      <input id="cartNotes" type="text" placeholder="e.g. No pepper, extra sauce..."
+        class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" />
+    </div>
+    <button onclick="proceedToCheckout()"
+      class="w-full bg-green-600 text-white py-3.5 rounded-xl font-bold text-sm hover:bg-green-700 transition-colors flex items-center justify-center gap-2">
+      <i class="fas fa-arrow-right"></i> Proceed to Checkout
+    </button>
+    <button onclick="clearCart()" class="w-full text-red-500 text-sm mt-3 hover:underline">
+      <i class="fas fa-trash mr-1"></i> Clear Cart
+    </button>
+  </div>
+</div>
+
+<!-- CHECKOUT MODAL -->
+<div class="modal-overlay" id="checkoutModal">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden max-h-screen overflow-y-auto">
+    <div class="bg-green-600 text-white p-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="font-bold text-lg">Order Confirmation</h2>
+          <p class="text-green-100 text-xs mt-0.5">Review your order and make payment</p>
+        </div>
+        <button onclick="closeModal('checkoutModal')" class="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center hover:bg-white/30">
+          <i class="fas fa-times text-white text-sm"></i>
+        </button>
+      </div>
+    </div>
+    <div id="checkoutContent" class="p-5">
+      <!-- Filled dynamically -->
+    </div>
+  </div>
+</div>
+
+<!-- RECEIPT UPLOAD MODAL -->
+<div class="modal-overlay" id="receiptModal">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
+    <div class="bg-orange-500 text-white p-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="font-bold text-lg">Upload Payment Receipt</h2>
+          <p class="text-orange-100 text-xs mt-0.5">Upload proof of bank transfer</p>
+        </div>
+        <button onclick="closeModal('receiptModal')" class="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center hover:bg-white/30">
+          <i class="fas fa-times text-white text-sm"></i>
+        </button>
+      </div>
+    </div>
+    <div id="receiptContent" class="p-5">
+      <!-- Filled dynamically -->
+    </div>
+  </div>
+</div>
+
+<!-- WHATSAPP FLOAT BUTTON -->
+<div class="wa-float" id="waFloatBtn" onclick="openWhatsApp()">
+  <i class="fab fa-whatsapp"></i>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<!-- ADMIN STYLES -->
+<style>
+  .admin-nav-btn { color: #9ca3af; transition: all .2s; }
+  .admin-nav-btn:hover { background: #374151; color: #fff; }
+  .admin-nav-btn.active { background: #16a34a; color: #fff; }
+  .admin-tab { display: none; }
+  .admin-tab.active { display: block; }
+</style>
+
+<script>
+// ============================================================
+// STATE
+// ============================================================
+let currentUser = null
+let authToken = localStorage.getItem('acuToken') || null
+let cart = { restaurantId: null, restaurantName: null, items: [] }
+let allRestaurants = []
+let currentOrderId = null
+let currentWhatsApp = { number: null, message: null }
+
+// ============================================================
+// UTILS
+// ============================================================
+function showToast(msg, type = 'default', duration = 3000) {
+  const t = document.getElementById('toast')
+  t.textContent = msg
+  t.className = `show ${type}`
+  setTimeout(() => { t.className = '' }, duration)
+}
+
+function formatPrice(n) {
+  return '₦' + Number(n).toLocaleString('en-NG')
+}
+
+function formatDate(d) {
+  return new Date(d).toLocaleString('en-NG', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+function setLoading(btnId, loading) {
+  const btn = document.getElementById(btnId)
+  if (!btn) return
+  btn.disabled = loading
+  btn.innerHTML = loading
+    ? '<i class="fas fa-circle-notch spinner mr-2"></i> Please wait...'
+    : btn.dataset.original || btn.innerHTML
+  if (!loading && !btn.dataset.original) btn.dataset.original = btn.innerHTML
+}
+
+function togglePwd(id) {
+  const el = document.getElementById(id)
+  el.type = el.type === 'password' ? 'text' : 'password'
+}
+
+function showPage(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'))
+  const el = document.getElementById('page-' + page)
+  if (el) el.classList.add('active')
+  window.scrollTo(0, 0)
+
+  // Close cart
+  document.getElementById('cartDrawer').classList.remove('open')
+  document.getElementById('cartOverlay').classList.remove('open')
+
+  // Load data for pages
+  if (page === 'home') loadRestaurants()
+  if (page === 'orders') {
+    if (!currentUser) { showPage('login'); return }
+    loadOrders()
+  }
+  if (page === 'admin') {
+    if (!currentUser || currentUser.role !== 'admin') { showPage('home'); return }
+    showAdminTab('dashboard')
+  }
+
+  // Hide WA float on non-checkout pages
+  if (page !== 'order-detail') {
+    document.getElementById('waFloatBtn').classList.remove('show')
+  }
+}
+
+function openModal(id) { document.getElementById(id).classList.add('open') }
+function closeModal(id) { document.getElementById(id).classList.remove('open') }
+
+// ============================================================
+// AUTH
+// ============================================================
+async function checkAuth() {
+  if (!authToken) return updateAuthUI(null)
+  try {
+    const res = await axios.get('/api/auth/me', { headers: { Authorization: 'Bearer ' + authToken } })
+    currentUser = res.data.user
+    updateAuthUI(currentUser)
+  } catch {
+    authToken = null
+    localStorage.removeItem('acuToken')
+    updateAuthUI(null)
+  }
+}
+
+function updateAuthUI(user) {
+  const loggedOut = document.getElementById('authNavLoggedOut')
+  const loggedIn = document.getElementById('authNavLoggedIn')
+  if (user) {
+    loggedOut.classList.add('hidden')
+    loggedIn.classList.remove('hidden')
+    loggedIn.classList.add('flex')
+    document.getElementById('navUserName').textContent = user.name.split(' ')[0]
+    document.getElementById('navUserEmail').textContent = user.email
+    if (user.role === 'admin') document.getElementById('adminNavBtn').classList.remove('hidden')
+  } else {
+    loggedOut.classList.remove('hidden')
+    loggedIn.classList.add('hidden')
+    loggedIn.classList.remove('flex')
+    document.getElementById('adminNavBtn').classList.add('hidden')
+  }
+}
+
+async function handleLogin(e) {
+  e.preventDefault()
+  const email = document.getElementById('loginEmail').value
+  const password = document.getElementById('loginPassword').value
+  document.getElementById('loginBtn').disabled = true
+  document.getElementById('loginBtn').innerHTML = '<i class="fas fa-circle-notch spinner mr-2"></i>Logging in...'
+  try {
+    const res = await axios.post('/api/auth/login', { email, password })
+    authToken = res.data.token
+    currentUser = res.data.user
+    localStorage.setItem('acuToken', authToken)
+    updateAuthUI(currentUser)
+    showToast('Welcome back, ' + currentUser.name.split(' ')[0] + '! 🎉', 'success')
+    if (currentUser.role === 'admin') showPage('admin')
+    else showPage('home')
+  } catch (err) {
+    showToast(err.response?.data?.error || 'Login failed', 'error')
+  } finally {
+    document.getElementById('loginBtn').disabled = false
+    document.getElementById('loginBtn').innerHTML = '<i class="fas fa-sign-in-alt"></i> Login'
+  }
+}
+
+async function handleRegister(e) {
+  e.preventDefault()
+  const data = {
+    name: document.getElementById('regName').value,
+    email: document.getElementById('regEmail').value,
+    phone: document.getElementById('regPhone').value,
+    matric_number: document.getElementById('regMatric').value,
+    hostel: document.getElementById('regHostel').value,
+    password: document.getElementById('regPassword').value
+  }
+  document.getElementById('registerBtn').disabled = true
+  document.getElementById('registerBtn').innerHTML = '<i class="fas fa-circle-notch spinner mr-2"></i>Creating account...'
+  try {
+    const res = await axios.post('/api/auth/register', data)
+    authToken = res.data.token
+    currentUser = res.data.user
+    localStorage.setItem('acuToken', authToken)
+    updateAuthUI(currentUser)
+    showToast('Account created! Welcome to ACU Cafeteria 🎉', 'success')
+    showPage('home')
+  } catch (err) {
+    showToast(err.response?.data?.error || 'Registration failed', 'error')
+  } finally {
+    document.getElementById('registerBtn').disabled = false
+    document.getElementById('registerBtn').innerHTML = '<i class="fas fa-user-plus"></i> Create Account'
+  }
+}
+
+async function logout() {
+  try { await axios.post('/api/auth/logout', {}, { headers: { Authorization: 'Bearer ' + authToken } }) } catch {}
+  authToken = null
+  currentUser = null
+  localStorage.removeItem('acuToken')
+  clearCart()
+  updateAuthUI(null)
+  showPage('home')
+  showToast('Logged out successfully', 'default')
+}
+
+function showAdminIfAdmin() {
+  if (currentUser?.role === 'admin') showPage('admin')
+}
+
+// ============================================================
+// RESTAURANTS
+// ============================================================
+async function loadRestaurants() {
+  try {
+    const res = await axios.get('/api/restaurants')
+    allRestaurants = res.data.restaurants
+    renderRestaurantGrid(allRestaurants)
+  } catch (e) {
+    document.getElementById('restaurantGrid').innerHTML = '<div class="col-span-full text-center text-red-500 py-8"><i class="fas fa-exclamation-circle mr-2"></i>Failed to load restaurants</div>'
+  }
+}
+
+function renderRestaurantGrid(restaurants) {
+  const grid = document.getElementById('restaurantGrid')
+  if (!restaurants.length) {
+    grid.innerHTML = '<div class="col-span-full text-center text-gray-400 py-12"><div class="text-5xl mb-3">🍽️</div><p>No cafeterias found</p></div>'
+    return
+  }
+  const emojis = ['🍲', '🥘', '🍛', '🥗', '🍜']
+  grid.innerHTML = restaurants.map((r, i) => `
+    <div class="bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 card-hover cursor-pointer" onclick="loadRestaurant(${r.id})">
+      <div class="relative">
+        ${r.image_url
+          ? `<img src="${r.image_url}" alt="${r.name}" class="resto-img w-full h-44 object-cover" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" /><div class="resto-img img-placeholder h-44 hidden"><span class="text-5xl">${emojis[i % emojis.length]}</span></div>`
+          : `<div class="img-placeholder h-44 flex"><span class="text-5xl">${emojis[i % emojis.length]}</span></div>`
+        }
+        <div class="absolute top-3 right-3">
+          <span class="bg-green-500 text-white text-xs px-2 py-1 rounded-full font-medium">Open</span>
+        </div>
+      </div>
+      <div class="p-5">
+        <h3 class="font-bold text-gray-800 text-lg mb-1">${r.name}</h3>
+        <p class="text-gray-500 text-sm mb-4 line-clamp-2">${r.description || 'Quality food served fresh daily'}</p>
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5">
+            <i class="fab fa-whatsapp text-green-500"></i>
+            <span class="text-xs text-gray-500">WhatsApp Order</span>
+          </div>
+          <button class="bg-green-600 text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-green-700 transition-colors">
+            View Menu →
+          </button>
+        </div>
+      </div>
+    </div>
+  `).join('')
+}
+
+async function loadRestaurant(id) {
+  showPage('restaurant')
+  const container = document.getElementById('restaurantDetail')
+  container.innerHTML = '<div class="flex justify-center py-16"><i class="fas fa-circle-notch spinner text-green-500 text-3xl"></i></div>'
+
+  try {
+    const res = await axios.get('/api/restaurants/' + id)
+    const { restaurant: r, menuItems } = res.data
+    const emojis = ['🍲', '🥘', '🍛', '🥗', '🍜']
+    const rIdx = allRestaurants.findIndex(x => x.id === id)
+
+    // Group by category
+    const categories = [...new Set(menuItems.map(i => i.category))]
+
+    container.innerHTML = `
+      <div class="relative">
+        ${r.image_url
+          ? `<img src="${r.image_url}" alt="${r.name}" class="w-full h-56 md:h-72 object-cover" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" /><div class="w-full h-56 md:h-72 img-placeholder hidden"><span class="text-7xl">${emojis[rIdx % emojis.length]}</span></div>`
+          : `<div class="w-full h-56 md:h-72 img-placeholder"><span class="text-7xl">${emojis[rIdx % emojis.length]}</span></div>`
+        }
+        <div class="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent"></div>
+        <button onclick="showPage('home')" class="absolute top-4 left-4 bg-white/90 w-10 h-10 rounded-full flex items-center justify-center shadow hover:bg-white">
+          <i class="fas fa-arrow-left text-gray-700"></i>
+        </button>
+        <div class="absolute bottom-5 left-5 right-5">
+          <h1 class="text-white text-2xl font-bold">${r.name}</h1>
+          <p class="text-white/80 text-sm">${r.description || ''}</p>
+        </div>
+      </div>
+      <div class="max-w-4xl mx-auto px-4 py-6">
+        <!-- Payment Info Banner -->
+        <div class="bg-green-50 border border-green-200 rounded-xl p-4 mb-6 flex items-start gap-3">
+          <i class="fas fa-info-circle text-green-600 mt-0.5"></i>
+          <div class="text-sm">
+            <p class="font-semibold text-green-800">Payment Details</p>
+            <p class="text-green-700 mt-0.5">
+              Bank: <strong>${r.bank_name || 'N/A'}</strong> &nbsp;|&nbsp;
+              Account: <strong>${r.account_number || 'N/A'}</strong> &nbsp;|&nbsp;
+              Name: <strong>${r.account_name || 'N/A'}</strong>
+            </p>
+          </div>
+        </div>
+
+        <!-- Category tabs -->
+        <div class="flex gap-2 overflow-x-auto pb-2 mb-6 scrollbar-hide">
+          <button class="menu-cat-btn active flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-medium bg-green-600 text-white" onclick="filterMenuCat('all', this)">All Items</button>
+          ${categories.map(cat => `
+            <button class="menu-cat-btn flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-medium border border-gray-200 text-gray-700 hover:border-green-500" onclick="filterMenuCat('${cat.toLowerCase()}', this)">${cat}</button>
+          `).join('')}
+        </div>
+
+        <!-- Menu grid -->
+        <div id="menuGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          ${renderMenuItems(menuItems, r.id)}
+        </div>
+      </div>
+    `
+  } catch (e) {
+    container.innerHTML = '<div class="text-center py-12 text-red-500">Failed to load restaurant details</div>'
+  }
+}
+
+function renderMenuItems(items, restaurantId, filterCat = null) {
+  const filtered = filterCat && filterCat !== 'all' ? items.filter(i => i.category.toLowerCase() === filterCat) : items
+  if (!filtered.length) return '<div class="col-span-full text-center text-gray-400 py-8">No items in this category</div>'
+
+  const catEmojis = { rice: '🍚', protein: '🍗', main: '🥘', snacks: '🥪', 'fast food': '🍟', extras: '📦', drinks: '🥤' }
+
+  return filtered.map(item => `
+    <div class="menu-item-card bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 card-hover flex flex-col" data-category="${item.category.toLowerCase()}">
+      <div class="relative">
+        ${item.image_url
+          ? `<img src="${item.image_url}" alt="${item.name}" class="food-img" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" /><div class="img-placeholder food-img hidden"><span class="text-4xl">${catEmojis[item.category.toLowerCase()] || '🍽️'}</span></div>`
+          : `<div class="img-placeholder food-img"><span class="text-4xl">${catEmojis[item.category.toLowerCase()] || '🍽️'}</span></div>`
+        }
+        ${!item.is_available ? '<div class="absolute inset-0 bg-black/50 flex items-center justify-center"><span class="bg-red-500 text-white text-xs px-3 py-1 rounded-full font-bold">Out of Stock</span></div>' : ''}
+        <div class="absolute top-2 left-2">
+          <span class="bg-white/90 text-gray-700 text-xs px-2 py-0.5 rounded-full font-medium">${item.category}</span>
+        </div>
+      </div>
+      <div class="p-4 flex-1 flex flex-col justify-between">
+        <div>
+          <h3 class="font-bold text-gray-800 text-sm mb-1">${item.name}</h3>
+          <p class="text-gray-500 text-xs mb-3 line-clamp-2">${item.description || ''}</p>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-green-700 text-base">${formatPrice(item.price)}</span>
+          ${item.is_available
+            ? `<button onclick="addToCart(${JSON.stringify({ id: item.id, name: item.name, price: item.price, restaurantId: restaurantId, restaurantName: '' }).replace(/'/g, "\\'")})"
+                class="bg-green-600 text-white w-8 h-8 rounded-full flex items-center justify-center hover:bg-green-700 transition-colors text-sm">
+                <i class="fas fa-plus"></i>
+              </button>`
+            : `<button disabled class="bg-gray-200 text-gray-400 w-8 h-8 rounded-full flex items-center justify-center text-sm cursor-not-allowed">
+                <i class="fas fa-plus"></i>
+              </button>`
+          }
+        </div>
+      </div>
+    </div>
+  `).join('')
+}
+
+function filterMenuCat(cat, btn) {
+  document.querySelectorAll('.menu-cat-btn').forEach(b => {
+    b.classList.remove('bg-green-600', 'text-white')
+    b.classList.add('border', 'border-gray-200', 'text-gray-700')
+  })
+  btn.classList.add('bg-green-600', 'text-white')
+  btn.classList.remove('border', 'border-gray-200', 'text-gray-700')
+
+  const cards = document.querySelectorAll('.menu-item-card')
+  cards.forEach(card => {
+    if (cat === 'all' || card.dataset.category === cat) card.style.display = ''
+    else card.style.display = 'none'
+  })
+}
+
+// ============================================================
+// SEARCH & FILTER
+// ============================================================
+let searchTimeout = null
+function handleSearch(query) {
+  clearTimeout(searchTimeout)
+  searchTimeout = setTimeout(() => {
+    const q = query.toLowerCase().trim()
+    const label = document.getElementById('searchResultsLabel')
+    if (!q) {
+      renderRestaurantGrid(allRestaurants)
+      label.classList.add('hidden')
+      return
+    }
+    // If not on home page, go to home first
+    if (!document.getElementById('page-home').classList.contains('active')) showPage('home')
+
+    const filtered = allRestaurants.filter(r =>
+      r.name.toLowerCase().includes(q) || (r.description || '').toLowerCase().includes(q)
+    )
+    renderRestaurantGrid(filtered)
+    label.textContent = `${filtered.length} result${filtered.length !== 1 ? 's' : ''} for "${query}"`
+    label.classList.remove('hidden')
+  }, 300)
+}
+
+function filterCategory(cat, btn) {
+  document.querySelectorAll('.cat-pill').forEach(p => p.classList.remove('active'))
+  btn.classList.add('active')
+  // Filter restaurants by category hint (search menu items)
+  if (cat === 'all') {
+    renderRestaurantGrid(allRestaurants)
+    return
+  }
+  // Show all restaurants since categories are per menu item
+  renderRestaurantGrid(allRestaurants)
+  showToast(`Showing all cafeterias — filter by "${cat}" inside each menu`, 'default', 2000)
+}
+
+// ============================================================
+// CART
+// ============================================================
+function addToCart(itemData) {
+  if (!currentUser) {
+    showToast('Please login to add items to cart', 'error')
+    showPage('login')
+    return
+  }
+
+  // If adding from different restaurant, ask
+  if (cart.restaurantId && cart.restaurantId !== itemData.restaurantId) {
+    if (!confirm(`You have items from ${cart.restaurantName} in your cart. Clear cart to order from this restaurant?`)) return
+    clearCart()
+  }
+
+  // Find restaurant name from loaded data
+  if (!cart.restaurantId) {
+    const resto = allRestaurants.find(r => r.id === itemData.restaurantId)
+    cart.restaurantId = itemData.restaurantId
+    cart.restaurantName = resto?.name || 'Cafeteria'
+  }
+
+  const existing = cart.items.find(i => i.id === itemData.id)
+  if (existing) {
+    existing.quantity += 1
+  } else {
+    cart.items.push({ ...itemData, quantity: 1, restaurantName: cart.restaurantName })
+  }
+
+  updateCartUI()
+  showToast(`${itemData.name} added to cart 🛒`, 'success', 1500)
+}
+
+function updateCartUI() {
+  const total = cart.items.reduce((s, i) => s + i.price * i.quantity, 0)
+  const count = cart.items.reduce((s, i) => s + i.quantity, 0)
+
+  // Badge
+  const badge = document.getElementById('cartBadge')
+  if (count > 0) {
+    badge.textContent = count > 9 ? '9+' : count
+    badge.classList.remove('hidden')
+  } else {
+    badge.classList.add('hidden')
+  }
+
+  // Cart label
+  document.getElementById('cartRestaurantLabel').textContent = cart.restaurantName ? `From: ${cart.restaurantName}` : 'No items yet'
+
+  // Cart items
+  const listEl = document.getElementById('cartItemsList')
+  const footer = document.getElementById('cartFooter')
+  const catEmojis = { rice: '🍚', protein: '🍗', main: '🥘', snacks: '🥪', 'fast food': '🍟', extras: '📦', drinks: '🥤' }
+
+  if (cart.items.length === 0) {
+    listEl.innerHTML = `
+      <div class="flex flex-col items-center justify-center h-full text-center py-12">
+        <div class="text-5xl mb-3">🛒</div>
+        <p class="text-gray-400 text-sm">Your cart is empty.<br/>Browse a cafeteria to start ordering.</p>
+      </div>`
+    footer.style.display = 'none'
+  } else {
+    listEl.innerHTML = cart.items.map(item => `
+      <div class="flex items-center gap-3 mb-4 p-3 rounded-xl bg-gray-50">
+        <div class="w-12 h-12 img-placeholder rounded-xl flex-shrink-0">
+          <span>${catEmojis['main']}</span>
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-semibold text-gray-800 truncate">${item.name}</p>
+          <p class="text-xs text-green-700 font-bold">${formatPrice(item.price)}</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button class="qty-btn bg-gray-200 hover:bg-red-100 text-gray-600 hover:text-red-600" onclick="changeQty(${item.id}, -1)">
+            <i class="fas fa-minus text-xs"></i>
+          </button>
+          <span class="text-sm font-bold w-5 text-center">${item.quantity}</span>
+          <button class="qty-btn bg-gray-200 hover:bg-green-100 text-gray-600 hover:text-green-600" onclick="changeQty(${item.id}, 1)">
+            <i class="fas fa-plus text-xs"></i>
+          </button>
+        </div>
+        <div class="text-sm font-bold text-gray-700 w-16 text-right">${formatPrice(item.price * item.quantity)}</div>
+      </div>
+    `).join('')
+    footer.style.display = 'block'
+    document.getElementById('cartTotal').textContent = formatPrice(total)
+  }
+}
+
+function changeQty(itemId, delta) {
+  const item = cart.items.find(i => i.id === itemId)
+  if (!item) return
+  item.quantity += delta
+  if (item.quantity <= 0) {
+    cart.items = cart.items.filter(i => i.id !== itemId)
+    if (cart.items.length === 0) { cart.restaurantId = null; cart.restaurantName = null }
+  }
+  updateCartUI()
+}
+
+function clearCart() {
+  cart = { restaurantId: null, restaurantName: null, items: [] }
+  updateCartUI()
+  document.getElementById('cartDeliveryLocation').value = ''
+  document.getElementById('cartNotes').value = ''
+}
+
+function toggleCart() {
+  document.getElementById('cartDrawer').classList.toggle('open')
+  document.getElementById('cartOverlay').classList.toggle('open')
+}
+
+// ============================================================
+// CHECKOUT
+// ============================================================
+async function proceedToCheckout() {
+  if (!currentUser) { showToast('Please login first', 'error'); showPage('login'); return }
+  if (!cart.items.length) { showToast('Cart is empty', 'error'); return }
+
+  const total = cart.items.reduce((s, i) => s + i.price * i.quantity, 0)
+  const deliveryLocation = document.getElementById('cartDeliveryLocation').value
+  const notes = document.getElementById('cartNotes').value
+
+  // Place the order
+  try {
+    const res = await axios.post('/api/orders', {
+      restaurant_id: cart.restaurantId,
+      items: cart.items.map(i => ({ menu_item_id: i.id, quantity: i.quantity })),
+      delivery_location: deliveryLocation,
+      notes
+    }, { headers: { Authorization: 'Bearer ' + authToken } })
+
+    const data = res.data
+    currentOrderId = data.order_id
+
+    // Build WhatsApp message
+    const itemsList = cart.items.map(i => `  • ${i.name} x${i.quantity} = ${formatPrice(i.price * i.quantity)}`).join('\n')
+    const waMsg = `🍽️ *ACU CAFETERIA ORDER*\n\n*Order ID:* #${data.order_id}\n*From:* ${cart.restaurantName}\n\n*Items:*\n${itemsList}\n\n*Total:* ${formatPrice(total)}\n*Delivery:* ${deliveryLocation || 'Pickup'}\n${notes ? '*Notes:* ' + notes : ''}\n\n*Payment:* ${data.bank_name} | ${data.account_number} | ${data.account_name}\n\n_Receipt will be uploaded shortly_`
+
+    currentWhatsApp = { number: data.restaurant_whatsapp, message: waMsg }
+
+    // Show checkout modal
+    document.getElementById('checkoutContent').innerHTML = `
+      <div class="mb-5">
+        <h3 class="font-bold text-gray-800 mb-3 flex items-center gap-2">
+          <i class="fas fa-list text-green-600"></i> Order Summary
+        </h3>
+        <div class="bg-gray-50 rounded-xl p-4 space-y-2 mb-4">
+          ${cart.items.map(i => `
+            <div class="flex justify-between text-sm">
+              <span class="text-gray-700">${i.name} <span class="text-gray-400">× ${i.quantity}</span></span>
+              <span class="font-semibold">${formatPrice(i.price * i.quantity)}</span>
+            </div>
+          `).join('')}
+          <div class="border-t pt-2 flex justify-between font-bold text-green-700">
+            <span>Total</span><span>${formatPrice(total)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="mb-5 bg-orange-50 border border-orange-200 rounded-xl p-4">
+        <h3 class="font-bold text-gray-800 mb-2 flex items-center gap-2">
+          <i class="fas fa-university text-orange-500"></i> Payment Details
+        </h3>
+        <p class="text-sm text-gray-700">Transfer <strong class="text-orange-600">${formatPrice(total)}</strong> to:</p>
+        <div class="mt-2 grid grid-cols-2 gap-2 text-sm">
+          <div><span class="text-gray-500">Bank:</span> <strong>${data.bank_name || 'N/A'}</strong></div>
+          <div><span class="text-gray-500">Account:</span> <strong>${data.account_number || 'N/A'}</strong></div>
+          <div class="col-span-2"><span class="text-gray-500">Name:</span> <strong>${data.account_name || 'N/A'}</strong></div>
+        </div>
+      </div>
+
+      <div class="mb-5">
+        <h3 class="font-bold text-gray-800 mb-3 flex items-center gap-2">
+          <i class="fas fa-receipt text-blue-500"></i> Upload Payment Receipt
+        </h3>
+        <div class="border-2 border-dashed border-gray-300 rounded-xl p-4 text-center" id="receiptDropZone">
+          <i class="fas fa-cloud-upload-alt text-gray-400 text-3xl mb-2"></i>
+          <p class="text-sm text-gray-500 mb-2">Click to upload receipt image</p>
+          <input type="file" id="receiptFileInput" accept="image/*" class="hidden" onchange="handleReceiptUpload(event, ${data.order_id})" />
+          <button onclick="document.getElementById('receiptFileInput').click()" class="text-sm bg-blue-50 text-blue-600 px-4 py-2 rounded-lg hover:bg-blue-100">
+            Choose Image
+          </button>
+        </div>
+        <div id="receiptPreview" class="mt-3 hidden">
+          <img id="receiptPreviewImg" class="w-full h-32 object-cover rounded-xl" />
+          <p class="text-xs text-green-600 mt-1 text-center"><i class="fas fa-check-circle mr-1"></i>Receipt uploaded!</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <button onclick="openWA()" class="bg-green-500 text-white py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 hover:bg-green-600">
+          <i class="fab fa-whatsapp text-lg"></i> Send Order
+        </button>
+        <button onclick="closeModal('checkoutModal'); clearCart(); showPage('orders')"
+          class="bg-gray-100 text-gray-700 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 hover:bg-gray-200">
+          <i class="fas fa-receipt"></i> View Orders
+        </button>
+      </div>
+      <p class="text-xs text-gray-400 text-center mt-3">Order #${data.order_id} placed successfully! 🎉</p>
+    `
+
+    closeModal('checkoutModal')
+    toggleCart()
+    openModal('checkoutModal')
+    clearCart()
+
+    // Show WA float button
+    document.getElementById('waFloatBtn').classList.add('show')
+
+  } catch (err) {
+    showToast(err.response?.data?.error || 'Failed to place order', 'error')
+  }
+}
+
+async function handleReceiptUpload(e, orderId) {
+  const file = e.target.files[0]
+  if (!file) return
+  if (file.size > 2 * 1024 * 1024) { showToast('Image too large. Max 2MB', 'error'); return }
+
+  const reader = new FileReader()
+  reader.onload = async (ev) => {
+    const dataUrl = ev.target.result
+    try {
+      await axios.post('/api/upload/receipt', { image_data: dataUrl, order_id: orderId }, { headers: { Authorization: 'Bearer ' + authToken } })
+      document.getElementById('receiptPreview').classList.remove('hidden')
+      document.getElementById('receiptPreviewImg').src = dataUrl
+      showToast('Receipt uploaded! ✅', 'success')
+    } catch {
+      showToast('Failed to upload receipt', 'error')
+    }
+  }
+  reader.readAsDataURL(file)
+}
+
+function openWA() {
+  if (currentWhatsApp.number && currentWhatsApp.message) {
+    const url = `https://wa.me/${currentWhatsApp.number}?text=${encodeURIComponent(currentWhatsApp.message)}`
+    window.open(url, '_blank')
+  }
+}
+
+function openWhatsApp() { openWA() }
+
+// ============================================================
+// ORDERS
+// ============================================================
+async function loadOrders() {
+  const el = document.getElementById('ordersList')
+  el.innerHTML = '<div class="flex justify-center py-12"><i class="fas fa-circle-notch spinner text-green-500 text-3xl"></i></div>'
+
+  try {
+    const res = await axios.get('/api/orders', { headers: { Authorization: 'Bearer ' + authToken } })
+    const orders = res.data.orders
+
+    if (!orders.length) {
+      el.innerHTML = `
+        <div class="text-center py-16">
+          <div class="text-6xl mb-4">🍽️</div>
+          <h3 class="text-lg font-semibold text-gray-700 mb-2">No orders yet</h3>
+          <p class="text-gray-500 text-sm mb-6">You haven't placed any orders. Start by browsing our cafeterias!</p>
+          <button onclick="showPage('home')" class="bg-green-600 text-white px-6 py-3 rounded-xl font-semibold hover:bg-green-700">
+            Browse Cafeterias
+          </button>
+        </div>`
+      return
+    }
+
+    el.innerHTML = orders.map(o => `
+      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-4 hover:shadow-md transition-shadow cursor-pointer" onclick="loadOrderDetail(${o.id})">
+        <div class="flex items-start justify-between mb-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center">
+              <i class="fas fa-receipt text-green-600"></i>
+            </div>
+            <div>
+              <p class="font-bold text-gray-800 text-sm">Order #${o.id}</p>
+              <p class="text-gray-500 text-xs">${o.restaurant_name}</p>
+            </div>
+          </div>
+          <span class="text-xs font-semibold px-2.5 py-1 rounded-full status-${o.status}">${o.status.charAt(0).toUpperCase() + o.status.slice(1)}</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-green-700 font-bold">${formatPrice(o.total_amount)}</p>
+            <p class="text-gray-400 text-xs mt-0.5">${formatDate(o.created_at)}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            ${!o.receipt_image_url ? `<span class="text-xs text-orange-500 bg-orange-50 px-2 py-1 rounded-full"><i class="fas fa-exclamation-triangle mr-1"></i>No receipt</span>` : `<span class="text-xs text-green-600 bg-green-50 px-2 py-1 rounded-full"><i class="fas fa-check-circle mr-1"></i>Receipt sent</span>`}
+            <i class="fas fa-chevron-right text-gray-400 text-xs"></i>
+          </div>
+        </div>
+      </div>
+    `).join('')
+  } catch {
+    el.innerHTML = '<div class="text-red-500 text-center py-8">Failed to load orders</div>'
+  }
+}
+
+async function loadOrderDetail(id) {
+  showPage('order-detail')
+  const el = document.getElementById('orderDetailContent')
+  el.innerHTML = '<div class="flex justify-center py-12"><i class="fas fa-circle-notch spinner text-green-500 text-3xl"></i></div>'
+
+  try {
+    const res = await axios.get('/api/orders/' + id, { headers: { Authorization: 'Bearer ' + authToken } })
+    const { order: o, items } = res.data
+
+    const statusSteps = ['pending', 'confirmed', 'preparing', 'ready', 'completed']
+    const stepIdx = statusSteps.indexOf(o.status)
+
+    currentWhatsApp = {
+      number: o.whatsapp_number,
+      message: `Order #${o.id} update request - Status: ${o.status}`
+    }
+
+    el.innerHTML = `
+      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden mb-5">
+        <div class="bg-gradient-to-r from-green-600 to-green-500 p-5 text-white">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="text-green-200 text-xs mb-1">Order from ${o.restaurant_name}</p>
+              <h2 class="text-xl font-bold">Order #${o.id}</h2>
+              <p class="text-green-100 text-sm mt-1">${formatDate(o.created_at)}</p>
+            </div>
+            <span class="bg-white/20 text-white text-xs font-bold px-3 py-1.5 rounded-full">${o.status.toUpperCase()}</span>
+          </div>
+        </div>
+
+        <!-- Progress tracker -->
+        <div class="p-5 border-b">
+          <p class="text-xs font-semibold text-gray-500 mb-4 uppercase tracking-wide">Order Progress</p>
+          <div class="flex items-center justify-between relative">
+            <div class="absolute top-3.5 left-0 right-0 h-0.5 bg-gray-200 z-0"></div>
+            <div class="absolute top-3.5 left-0 h-0.5 bg-green-500 z-0 transition-all" style="width:${o.status === 'cancelled' ? '0' : Math.max(0, (stepIdx) / (statusSteps.length - 1) * 100)}%"></div>
+            ${statusSteps.map((s, i) => `
+              <div class="flex flex-col items-center z-10 gap-1.5">
+                <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${i <= stepIdx && o.status !== 'cancelled' ? 'bg-green-500 text-white' : 'bg-gray-200 text-gray-400'}">
+                  ${i < stepIdx && o.status !== 'cancelled' ? '<i class="fas fa-check text-xs"></i>' : (i + 1)}
+                </div>
+                <p class="text-xs text-gray-500 capitalize hidden sm:block">${s}</p>
+              </div>
+            `).join('')}
+          </div>
+          ${o.status === 'cancelled' ? '<p class="text-red-500 text-sm text-center mt-3 font-medium">This order was cancelled</p>' : ''}
+        </div>
+
+        <!-- Items -->
+        <div class="p-5 border-b">
+          <p class="text-xs font-semibold text-gray-500 mb-3 uppercase tracking-wide">Items Ordered</p>
+          ${items.map(i => `
+            <div class="flex justify-between items-center py-2 text-sm">
+              <div>
+                <span class="font-medium text-gray-800">${i.menu_item_name}</span>
+                <span class="text-gray-400 ml-2">× ${i.quantity}</span>
+              </div>
+              <span class="font-bold text-gray-700">${formatPrice(i.subtotal)}</span>
+            </div>
+          `).join('')}
+          <div class="border-t mt-2 pt-3 flex justify-between font-bold text-green-700 text-base">
+            <span>Total</span><span>${formatPrice(o.total_amount)}</span>
+          </div>
+          ${o.delivery_location ? `<p class="text-xs text-gray-500 mt-2"><i class="fas fa-map-marker-alt mr-1 text-orange-500"></i>Delivery: ${o.delivery_location}</p>` : ''}
+          ${o.notes ? `<p class="text-xs text-gray-500 mt-1"><i class="fas fa-sticky-note mr-1 text-blue-400"></i>Note: ${o.notes}</p>` : ''}
+        </div>
+
+        <!-- Receipt -->
+        <div class="p-5">
+          ${o.receipt_image_url
+            ? `<div>
+                <p class="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide">Payment Receipt</p>
+                <img src="${o.receipt_image_url}" class="w-full max-h-48 object-contain rounded-xl border" onerror="this.style.display='none'" />
+                <p class="text-xs text-green-600 text-center mt-2"><i class="fas fa-check-circle mr-1"></i>Receipt submitted</p>
+              </div>`
+            : `<div>
+                <p class="text-xs font-semibold text-gray-500 mb-3 uppercase tracking-wide">Upload Receipt</p>
+                <div class="border-2 border-dashed border-orange-200 rounded-xl p-4 text-center bg-orange-50">
+                  <i class="fas fa-receipt text-orange-400 text-2xl mb-2"></i>
+                  <p class="text-sm text-gray-600 mb-2">No receipt uploaded yet</p>
+                  <input type="file" id="detailReceiptInput" accept="image/*" class="hidden" onchange="handleDetailReceiptUpload(event, ${o.id})" />
+                  <button onclick="document.getElementById('detailReceiptInput').click()" class="text-sm bg-orange-500 text-white px-4 py-2 rounded-xl hover:bg-orange-600">
+                    <i class="fas fa-upload mr-1"></i>Upload Receipt
+                  </button>
+                </div>
+              </div>`
+          }
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="grid grid-cols-2 gap-3">
+        <button onclick="openWA()" class="bg-green-500 text-white py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 hover:bg-green-600">
+          <i class="fab fa-whatsapp text-lg"></i> Contact Store
+        </button>
+        <button onclick="showPage('home')" class="bg-gray-100 text-gray-700 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 hover:bg-gray-200">
+          <i class="fas fa-plus"></i> New Order
+        </button>
+      </div>
+    `
+
+    // Show WA float
+    document.getElementById('waFloatBtn').classList.add('show')
+
+  } catch (e) {
+    el.innerHTML = '<div class="text-red-500 text-center py-8">Failed to load order details</div>'
+  }
+}
+
+async function handleDetailReceiptUpload(e, orderId) {
+  const file = e.target.files[0]
+  if (!file) return
+  if (file.size > 2 * 1024 * 1024) { showToast('Image too large. Max 2MB', 'error'); return }
+  const reader = new FileReader()
+  reader.onload = async (ev) => {
+    try {
+      await axios.post('/api/upload/receipt', { image_data: ev.target.result, order_id: orderId }, { headers: { Authorization: 'Bearer ' + authToken } })
+      showToast('Receipt uploaded! ✅', 'success')
+      loadOrderDetail(orderId)
+    } catch { showToast('Failed to upload receipt', 'error') }
+  }
+  reader.readAsDataURL(file)
+}
+
+// ============================================================
+// ADMIN PANEL
+// ============================================================
+let adminRestaurants = []
+
+function showAdminTab(tab) {
+  document.querySelectorAll('.admin-nav-btn').forEach(b => b.classList.remove('active'))
+  document.querySelector(`[data-tab="${tab}"]`).classList.add('active')
+
+  const content = document.getElementById('adminContent')
+
+  if (tab === 'dashboard') loadAdminDashboard()
+  else if (tab === 'restaurants') loadAdminRestaurants()
+  else if (tab === 'menu') loadAdminMenu()
+  else if (tab === 'orders') loadAdminOrders()
+  else if (tab === 'users') loadAdminUsers()
+}
+
+async function loadAdminDashboard() {
+  const el = document.getElementById('adminContent')
+  el.innerHTML = '<div class="flex justify-center py-12"><i class="fas fa-circle-notch spinner text-green-500 text-3xl"></i></div>'
+  try {
+    const res = await axios.get('/api/admin/stats', { headers: { Authorization: 'Bearer ' + authToken } })
+    const { stats, recent_orders } = res.data
+
+    el.innerHTML = `
+      <div class="mb-6">
+        <h1 class="text-2xl font-bold text-gray-800">Dashboard</h1>
+        <p class="text-gray-500 text-sm">ACU Cafeteria overview</p>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <div class="bg-white rounded-2xl p-5 border shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div class="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center"><i class="fas fa-receipt text-blue-600"></i></div>
+          </div>
+          <p class="text-2xl font-bold text-gray-800">${stats.total_orders}</p>
+          <p class="text-gray-500 text-sm mt-1">Total Orders</p>
+        </div>
+        <div class="bg-white rounded-2xl p-5 border shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div class="w-10 h-10 bg-yellow-100 rounded-xl flex items-center justify-center"><i class="fas fa-clock text-yellow-600"></i></div>
+          </div>
+          <p class="text-2xl font-bold text-gray-800">${stats.pending_orders}</p>
+          <p class="text-gray-500 text-sm mt-1">Pending Orders</p>
+        </div>
+        <div class="bg-white rounded-2xl p-5 border shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div class="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center"><i class="fas fa-naira-sign text-green-600"></i></div>
+          </div>
+          <p class="text-2xl font-bold text-gray-800">${formatPrice(stats.total_revenue)}</p>
+          <p class="text-gray-500 text-sm mt-1">Total Revenue</p>
+        </div>
+        <div class="bg-white rounded-2xl p-5 border shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div class="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center"><i class="fas fa-users text-purple-600"></i></div>
+          </div>
+          <p class="text-2xl font-bold text-gray-800">${stats.total_users}</p>
+          <p class="text-gray-500 text-sm mt-1">Students</p>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border shadow-sm p-5">
+        <h2 class="font-bold text-gray-800 mb-4">Recent Orders</h2>
+        ${recent_orders.length === 0 ? '<p class="text-gray-400 text-sm text-center py-4">No orders yet</p>' :
+          `<div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead><tr class="text-gray-500 border-b">
+                <th class="pb-3 text-left font-medium">#ID</th>
+                <th class="pb-3 text-left font-medium">Customer</th>
+                <th class="pb-3 text-left font-medium">Restaurant</th>
+                <th class="pb-3 text-left font-medium">Amount</th>
+                <th class="pb-3 text-left font-medium">Status</th>
+              </tr></thead>
+              <tbody>
+                ${recent_orders.map(o => `
+                  <tr class="border-b hover:bg-gray-50 cursor-pointer" onclick="showAdminOrderDetail(${o.id})">
+                    <td class="py-3 font-mono text-gray-500">#${o.id}</td>
+                    <td class="py-3 font-medium">${o.user_name}</td>
+                    <td class="py-3 text-gray-500">${o.restaurant_name}</td>
+                    <td class="py-3 font-bold text-green-700">${formatPrice(o.total_amount)}</td>
+                    <td class="py-3"><span class="text-xs px-2.5 py-1 rounded-full font-medium status-${o.status}">${o.status}</span></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>`
+        }
+      </div>
+    `
+  } catch (e) {
+    el.innerHTML = '<div class="text-red-500 text-center py-8">Failed to load dashboard</div>'
+  }
+}
+
+async function loadAdminRestaurants() {
+  const el = document.getElementById('adminContent')
+  el.innerHTML = '<div class="flex justify-center py-12"><i class="fas fa-circle-notch spinner text-green-500 text-3xl"></i></div>'
+  try {
+    const res = await axios.get('/api/admin/restaurants', { headers: { Authorization: 'Bearer ' + authToken } })
+    adminRestaurants = res.data.restaurants
+
+    el.innerHTML = `
+      <div class="flex items-center justify-between mb-6">
+        <div>
+          <h1 class="text-2xl font-bold text-gray-800">Restaurants</h1>
+          <p class="text-gray-500 text-sm">Manage campus cafeterias</p>
+        </div>
+        <button onclick="showAddRestaurantForm()" class="bg-green-600 text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-green-700 flex items-center gap-2">
+          <i class="fas fa-plus"></i> Add Restaurant
+        </button>
+      </div>
+      <div id="addRestaurantFormContainer"></div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        ${adminRestaurants.map(r => `
+          <div class="bg-white rounded-2xl border shadow-sm overflow-hidden">
+            <div class="relative">
+              ${r.image_url
+                ? `<img src="${r.image_url}" class="w-full h-36 object-cover" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" /><div class="img-placeholder h-36 hidden"><span class="text-4xl">🍽️</span></div>`
+                : `<div class="img-placeholder h-36"><span class="text-4xl">🍽️</span></div>`
+              }
+              <div class="absolute top-2 right-2">
+                <span class="text-xs px-2 py-1 rounded-full font-medium ${r.is_active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}">${r.is_active ? 'Active' : 'Inactive'}</span>
+              </div>
+              <!-- Image upload overlay -->
+              <label class="absolute bottom-2 right-2 cursor-pointer">
+                <div class="bg-white/90 hover:bg-white text-gray-700 text-xs px-2 py-1 rounded-lg shadow flex items-center gap-1">
+                  <i class="fas fa-camera text-green-600"></i> Change Photo
+                </div>
+                <input type="file" accept="image/*" class="hidden" onchange="uploadRestaurantImage(event, ${r.id})" />
+              </label>
+            </div>
+            <div class="p-4">
+              <div class="flex items-start justify-between mb-2">
+                <h3 class="font-bold text-gray-800">${r.name}</h3>
+                <div class="flex gap-2">
+                  <button onclick="showEditRestaurantForm(${r.id})" class="text-xs text-blue-600 hover:underline">Edit</button>
+                  <button onclick="deleteRestaurant(${r.id})" class="text-xs text-red-500 hover:underline">Delete</button>
+                </div>
+              </div>
+              <p class="text-gray-500 text-xs mb-3 line-clamp-2">${r.description || ''}</p>
+              <div class="text-xs text-gray-500 space-y-0.5">
+                <p><i class="fab fa-whatsapp text-green-500 mr-1"></i>${r.whatsapp_number}</p>
+                <p><i class="fas fa-university text-blue-400 mr-1"></i>${r.bank_name || 'N/A'} - ${r.account_number || 'N/A'}</p>
+              </div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `
+  } catch (e) {
+    el.innerHTML = '<div class="text-red-500 text-center py-8">Failed to load restaurants: ' + e.message + '</div>'
+  }
+}
+
+function showAddRestaurantForm() {
+  document.getElementById('addRestaurantFormContainer').innerHTML = `
+    <div class="bg-white rounded-2xl border shadow-sm p-5 mb-6">
+      <h3 class="font-bold text-gray-800 mb-4 flex items-center gap-2"><i class="fas fa-plus text-green-600"></i> Add New Restaurant</h3>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div><label class="text-xs font-medium text-gray-600 mb-1 block">Restaurant Name *</label>
+          <input id="newRestoName" type="text" placeholder="e.g. Green Corner" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" /></div>
+        <div><label class="text-xs font-medium text-gray-600 mb-1 block">WhatsApp Number *</label>
+          <input id="newRestoWA" type="text" placeholder="234801234567" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" /></div>
+        <div class="md:col-span-2"><label class="text-xs font-medium text-gray-600 mb-1 block">Description</label>
+          <textarea id="newRestoDesc" placeholder="Brief description..." rows="2" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400 resize-none"></textarea></div>
+        <div><label class="text-xs font-medium text-gray-600 mb-1 block">Bank Name</label>
+          <input id="newRestoBank" type="text" placeholder="e.g. GTBank" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" /></div>
+        <div><label class="text-xs font-medium text-gray-600 mb-1 block">Account Number</label>
+          <input id="newRestoAccNum" type="text" placeholder="0123456789" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" /></div>
+        <div><label class="text-xs font-medium text-gray-600 mb-1 block">Account Name</label>
+          <input id="newRestoAccName" type="text" placeholder="Restaurant Owner Name" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" /></div>
+      </div>
+      <div class="flex gap-3 mt-4">
+        <button onclick="submitAddRestaurant()" class="bg-green-600 text-white px-5 py-2 rounded-xl text-sm font-semibold hover:bg-green-700">Add Restaurant</button>
+        <button onclick="document.getElementById('addRestaurantFormContainer').innerHTML=''" class="bg-gray-100 text-gray-700 px-5 py-2 rounded-xl text-sm font-semibold hover:bg-gray-200">Cancel</button>
+      </div>
+    </div>`
+}
+
+async function submitAddRestaurant() {
+  const data = {
+    name: document.getElementById('newRestoName').value,
+    whatsapp_number: document.getElementById('newRestoWA').value,
+    description: document.getElementById('newRestoDesc').value,
+    bank_name: document.getElementById('newRestoBank').value,
+    account_number: document.getElementById('newRestoAccNum').value,
+    account_name: document.getElementById('newRestoAccName').value,
+  }
+  if (!data.name || !data.whatsapp_number) { showToast('Name and WhatsApp are required', 'error'); return }
+  try {
+    await axios.post('/api/admin/restaurants', data, { headers: { Authorization: 'Bearer ' + authToken } })
+    showToast('Restaurant added! ✅', 'success')
+    loadAdminRestaurants()
+  } catch (e) { showToast(e.response?.data?.error || 'Failed', 'error') }
+}
+
+async function deleteRestaurant(id) {
+  if (!confirm('Delete this restaurant? This will also delete its menu items.')) return
+  try {
+    await axios.delete('/api/admin/restaurants/' + id, { headers: { Authorization: 'Bearer ' + authToken } })
+    showToast('Deleted!', 'success')
+    loadAdminRestaurants()
+  } catch (e) { showToast('Failed to delete', 'error') }
+}
+
+async function uploadRestaurantImage(e, restaurantId) {
+  const file = e.target.files[0]
+  if (!file) return
+  if (file.size > 2 * 1024 * 1024) { showToast('Image too large. Max 2MB', 'error'); return }
+  showToast('Uploading image...', 'default')
+  const reader = new FileReader()
+  reader.onload = async (ev) => {
+    try {
+      await axios.post('/api/upload/food-image', { image_data: ev.target.result, type: 'restaurant', item_id: restaurantId }, { headers: { Authorization: 'Bearer ' + authToken } })
+      showToast('Restaurant image updated! ✅', 'success')
+      loadAdminRestaurants()
+    } catch { showToast('Failed to upload image', 'error') }
+  }
+  reader.readAsDataURL(file)
+}
+
+// --- MENU MANAGEMENT ---
+let adminMenuRestaurantId = null
+
+async function loadAdminMenu() {
+  const el = document.getElementById('adminContent')
+  try {
+    const resRes = await axios.get('/api/admin/restaurants', { headers: { Authorization: 'Bearer ' + authToken } })
+    adminRestaurants = resRes.data.restaurants
+    adminMenuRestaurantId = adminRestaurants[0]?.id || null
+
+    el.innerHTML = `
+      <div class="flex items-center justify-between mb-6">
+        <div>
+          <h1 class="text-2xl font-bold text-gray-800">Menu Items</h1>
+          <p class="text-gray-500 text-sm">Manage food items for each cafeteria</p>
+        </div>
+        <button onclick="showAddMenuForm()" class="bg-green-600 text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-green-700 flex items-center gap-2">
+          <i class="fas fa-plus"></i> Add Item
+        </button>
+      </div>
+
+      <div class="flex gap-2 mb-6 overflow-x-auto pb-1">
+        ${adminRestaurants.map(r => `
+          <button onclick="loadMenuForRestaurant(${r.id})" id="menuTabBtn_${r.id}"
+            class="menu-tab-btn flex-shrink-0 px-4 py-2 rounded-xl text-sm font-medium border ${adminMenuRestaurantId === r.id ? 'bg-green-600 text-white border-green-600' : 'border-gray-200 text-gray-700 hover:border-green-400'}">
+            ${r.name}
+          </button>
+        `).join('')}
+      </div>
+
+      <div id="addMenuFormContainer"></div>
+      <div id="menuItemsGrid"></div>
+    `
+    if (adminMenuRestaurantId) loadMenuForRestaurant(adminMenuRestaurantId)
+  } catch (e) {
+    el.innerHTML = '<div class="text-red-500 text-center py-8">Failed to load menu</div>'
+  }
+}
+
+async function loadMenuForRestaurant(restaurantId) {
+  adminMenuRestaurantId = restaurantId
+  document.querySelectorAll('.menu-tab-btn').forEach(b => {
+    b.className = 'menu-tab-btn flex-shrink-0 px-4 py-2 rounded-xl text-sm font-medium border border-gray-200 text-gray-700 hover:border-green-400'
+  })
+  const activeBtn = document.getElementById('menuTabBtn_' + restaurantId)
+  if (activeBtn) activeBtn.className = 'menu-tab-btn flex-shrink-0 px-4 py-2 rounded-xl text-sm font-medium border bg-green-600 text-white border-green-600'
+
+  const el = document.getElementById('menuItemsGrid')
+  if (!el) return
+  el.innerHTML = '<div class="flex justify-center py-8"><i class="fas fa-circle-notch spinner text-green-500 text-2xl"></i></div>'
+
+  try {
+    const res = await axios.get('/api/admin/menu/' + restaurantId, { headers: { Authorization: 'Bearer ' + authToken } })
+    const items = res.data.items
+
+    if (!items.length) {
+      el.innerHTML = '<div class="text-center text-gray-400 py-8">No menu items yet. Add the first item!</div>'
+      return
+    }
+
+    const catEmojis = { rice: '🍚', protein: '🍗', main: '🥘', snacks: '🥪', 'fast food': '🍟', extras: '📦', drinks: '🥤' }
+
+    el.innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        ${items.map(item => `
+          <div class="bg-white rounded-2xl border shadow-sm overflow-hidden">
+            <div class="relative">
+              ${item.image_url
+                ? `<img src="${item.image_url}" class="w-full h-36 object-cover" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" /><div class="img-placeholder h-36 hidden"><span class="text-4xl">${catEmojis[item.category.toLowerCase()] || '🍽️'}</span></div>`
+                : `<div class="img-placeholder h-36"><span class="text-4xl">${catEmojis[item.category.toLowerCase()] || '🍽️'}</span></div>`
+              }
+              <div class="absolute top-2 right-2">
+                <span class="text-xs px-2 py-0.5 rounded-full font-medium ${item.is_available ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}">${item.is_available ? 'Available' : 'Out of Stock'}</span>
+              </div>
+              <!-- Food image upload -->
+              <label class="absolute bottom-2 right-2 cursor-pointer">
+                <div class="bg-white/90 hover:bg-white text-gray-700 text-xs px-2 py-1 rounded-lg shadow flex items-center gap-1">
+                  <i class="fas fa-camera text-green-600"></i> Photo
+                </div>
+                <input type="file" accept="image/*" class="hidden" onchange="uploadMenuItemImage(event, ${item.id})" />
+              </label>
+            </div>
+            <div class="p-4">
+              <div class="flex items-start justify-between mb-1">
+                <h3 class="font-bold text-gray-800 text-sm">${item.name}</h3>
+                <span class="text-green-700 font-bold text-sm">${formatPrice(item.price)}</span>
+              </div>
+              <p class="text-gray-500 text-xs mb-2">${item.category}</p>
+              <div class="flex gap-2">
+                <button onclick="toggleItemAvailability(${item.id}, ${item.is_available})" class="flex-1 text-xs py-1.5 rounded-lg font-medium ${item.is_available ? 'bg-red-50 text-red-600 hover:bg-red-100' : 'bg-green-50 text-green-600 hover:bg-green-100'}">
+                  ${item.is_available ? 'Mark Out of Stock' : 'Mark Available'}
+                </button>
+                <button onclick="deleteMenuItem(${item.id})" class="text-xs px-3 py-1.5 rounded-lg bg-red-50 text-red-500 hover:bg-red-100">
+                  <i class="fas fa-trash"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `
+  } catch (e) {
+    el.innerHTML = '<div class="text-red-500 text-center py-8">Failed to load menu items</div>'
+  }
+}
+
+function showAddMenuForm() {
+  const container = document.getElementById('addMenuFormContainer')
+  if (!container) return
+  const restoOptions = adminRestaurants.map(r => `<option value="${r.id}" ${r.id === adminMenuRestaurantId ? 'selected' : ''}>${r.name}</option>`).join('')
+  container.innerHTML = `
+    <div class="bg-white rounded-2xl border shadow-sm p-5 mb-6">
+      <h3 class="font-bold text-gray-800 mb-4 flex items-center gap-2"><i class="fas fa-plus text-green-600"></i> Add New Menu Item</h3>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div><label class="text-xs font-medium text-gray-600 mb-1 block">Restaurant *</label>
+          <select id="newItemResto" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400">${restoOptions}</select></div>
+        <div><label class="text-xs font-medium text-gray-600 mb-1 block">Item Name *</label>
+          <input id="newItemName" type="text" placeholder="e.g. Jollof Rice" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" /></div>
+        <div><label class="text-xs font-medium text-gray-600 mb-1 block">Price (₦) *</label>
+          <input id="newItemPrice" type="number" min="0" placeholder="500" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400" /></div>
+        <div><label class="text-xs font-medium text-gray-600 mb-1 block">Category</label>
+          <select id="newItemCategory" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400">
+            <option value="Main">Main</option>
+            <option value="Rice">Rice</option>
+            <option value="Protein">Protein</option>
+            <option value="Fast Food">Fast Food</option>
+            <option value="Snacks">Snacks</option>
+            <option value="Drinks">Drinks</option>
+            <option value="Extras">Extras</option>
+          </select></div>
+        <div class="md:col-span-2"><label class="text-xs font-medium text-gray-600 mb-1 block">Description</label>
+          <textarea id="newItemDesc" placeholder="Brief description..." rows="2" class="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400 resize-none"></textarea></div>
+        <div class="md:col-span-2">
+          <label class="text-xs font-medium text-gray-600 mb-1 block">Food Image (optional)</label>
+          <div class="flex items-center gap-3">
+            <label class="cursor-pointer">
+              <div class="border-2 border-dashed border-gray-300 rounded-xl px-4 py-3 text-sm text-gray-500 hover:border-green-400 flex items-center gap-2">
+                <i class="fas fa-image text-green-500"></i> Upload Image
+              </div>
+              <input type="file" id="newItemImageFile" accept="image/*" class="hidden" onchange="previewNewMenuItemImage(event)" />
+            </label>
+            <img id="newItemImagePreview" class="hidden w-16 h-16 object-cover rounded-xl" />
+          </div>
+        </div>
+      </div>
+      <div class="flex gap-3 mt-4">
+        <button onclick="submitAddMenuItem()" class="bg-green-600 text-white px-5 py-2 rounded-xl text-sm font-semibold hover:bg-green-700">Add Item</button>
+        <button onclick="document.getElementById('addMenuFormContainer').innerHTML=''" class="bg-gray-100 text-gray-700 px-5 py-2 rounded-xl text-sm font-semibold hover:bg-gray-200">Cancel</button>
+      </div>
+    </div>`
+}
+
+let newMenuItemImageData = null
+function previewNewMenuItemImage(e) {
+  const file = e.target.files[0]
+  if (!file) return
+  if (file.size > 2 * 1024 * 1024) { showToast('Max 2MB', 'error'); return }
+  const reader = new FileReader()
+  reader.onload = (ev) => {
+    newMenuItemImageData = ev.target.result
+    const img = document.getElementById('newItemImagePreview')
+    img.src = ev.target.result
+    img.classList.remove('hidden')
+  }
+  reader.readAsDataURL(file)
+}
+
+async function submitAddMenuItem() {
+  const data = {
+    restaurant_id: parseInt(document.getElementById('newItemResto').value),
+    name: document.getElementById('newItemName').value,
+    price: parseFloat(document.getElementById('newItemPrice').value),
+    category: document.getElementById('newItemCategory').value,
+    description: document.getElementById('newItemDesc').value,
+    image_url: newMenuItemImageData || null
+  }
+  if (!data.name || !data.price) { showToast('Name and price are required', 'error'); return }
+  try {
+    await axios.post('/api/admin/menu', data, { headers: { Authorization: 'Bearer ' + authToken } })
+    showToast('Menu item added! ✅', 'success')
+    newMenuItemImageData = null
+    loadMenuForRestaurant(data.restaurant_id)
+    document.getElementById('addMenuFormContainer').innerHTML = ''
+  } catch (e) { showToast(e.response?.data?.error || 'Failed', 'error') }
+}
+
+async function toggleItemAvailability(id, current) {
+  try {
+    const item = {}
+    // We need name/price from current card — get from server
+    const res = await axios.get('/api/admin/menu/' + adminMenuRestaurantId, { headers: { Authorization: 'Bearer ' + authToken } })
+    const menuItem = res.data.items.find(i => i.id === id)
+    if (!menuItem) return
+
+    await axios.put('/api/admin/menu/' + id, { ...menuItem, is_available: current ? 0 : 1 }, { headers: { Authorization: 'Bearer ' + authToken } })
+    showToast(current ? 'Marked Out of Stock' : 'Marked Available', 'success')
+    loadMenuForRestaurant(adminMenuRestaurantId)
+  } catch { showToast('Failed', 'error') }
+}
+
+async function uploadMenuItemImage(e, itemId) {
+  const file = e.target.files[0]
+  if (!file) return
+  if (file.size > 2 * 1024 * 1024) { showToast('Image too large. Max 2MB', 'error'); return }
+  showToast('Uploading...', 'default')
+  const reader = new FileReader()
+  reader.onload = async (ev) => {
+    try {
+      await axios.post('/api/upload/food-image', { image_data: ev.target.result, type: 'menu_item', item_id: itemId }, { headers: { Authorization: 'Bearer ' + authToken } })
+      showToast('Image updated! ✅', 'success')
+      loadMenuForRestaurant(adminMenuRestaurantId)
+    } catch { showToast('Failed', 'error') }
+  }
+  reader.readAsDataURL(file)
+}
+
+async function deleteMenuItem(id) {
+  if (!confirm('Delete this menu item?')) return
+  try {
+    await axios.delete('/api/admin/menu/' + id, { headers: { Authorization: 'Bearer ' + authToken } })
+    showToast('Deleted!', 'success')
+    loadMenuForRestaurant(adminMenuRestaurantId)
+  } catch { showToast('Failed', 'error') }
+}
+
+// --- ADMIN ORDERS ---
+async function loadAdminOrders() {
+  const el = document.getElementById('adminContent')
+  el.innerHTML = '<div class="flex justify-center py-12"><i class="fas fa-circle-notch spinner text-green-500 text-3xl"></i></div>'
+  try {
+    const res = await axios.get('/api/admin/orders', { headers: { Authorization: 'Bearer ' + authToken } })
+    const orders = res.data.orders
+
+    el.innerHTML = `
+      <div class="mb-6">
+        <h1 class="text-2xl font-bold text-gray-800">Orders</h1>
+        <p class="text-gray-500 text-sm">Manage all customer orders</p>
+      </div>
+      <div class="flex gap-2 mb-5 overflow-x-auto pb-1">
+        ${['all','pending','confirmed','preparing','ready','completed','cancelled'].map(s => `
+          <button onclick="filterAdminOrders('${s}')" class="admin-order-filter flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-medium border ${s === 'all' ? 'bg-green-600 text-white border-green-600' : 'border-gray-200 text-gray-600 hover:border-green-400'}"
+            data-status="${s}">${s.charAt(0).toUpperCase() + s.slice(1)}</button>
+        `).join('')}
+      </div>
+      <div id="adminOrdersTableContainer">
+        ${renderAdminOrdersTable(orders)}
+      </div>
+    `
+    window._adminAllOrders = orders
+  } catch (e) {
+    el.innerHTML = '<div class="text-red-500 text-center py-8">Failed to load orders</div>'
+  }
+}
+
+function filterAdminOrders(status) {
+  document.querySelectorAll('.admin-order-filter').forEach(b => {
+    b.className = 'admin-order-filter flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-medium border border-gray-200 text-gray-600 hover:border-green-400'
+  })
+  const activeBtn = document.querySelector(`[data-status="${status}"]`)
+  if (activeBtn) activeBtn.className = 'admin-order-filter flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-medium border bg-green-600 text-white border-green-600'
+
+  const filtered = status === 'all' ? window._adminAllOrders : (window._adminAllOrders || []).filter(o => o.status === status)
+  document.getElementById('adminOrdersTableContainer').innerHTML = renderAdminOrdersTable(filtered)
+}
+
+function renderAdminOrdersTable(orders) {
+  if (!orders.length) return '<div class="text-center text-gray-400 py-8">No orders found</div>'
+  return `
+    <div class="bg-white rounded-2xl border shadow-sm overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-50 border-b"><tr>
+            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Order</th>
+            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Customer</th>
+            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Restaurant</th>
+            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Amount</th>
+            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Status</th>
+            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Receipt</th>
+            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Actions</th>
+          </tr></thead>
+          <tbody>
+            ${orders.map(o => `
+              <tr class="border-b hover:bg-gray-50">
+                <td class="px-4 py-3">
+                  <p class="font-mono text-gray-500 text-xs">#${o.id}</p>
+                  <p class="text-xs text-gray-400">${formatDate(o.created_at)}</p>
+                </td>
+                <td class="px-4 py-3">
+                  <p class="font-medium text-gray-800">${o.user_name}</p>
+                  <p class="text-xs text-gray-400">${o.user_phone}</p>
+                </td>
+                <td class="px-4 py-3 text-gray-600">${o.restaurant_name}</td>
+                <td class="px-4 py-3 font-bold text-green-700">${formatPrice(o.total_amount)}</td>
+                <td class="px-4 py-3"><span class="text-xs px-2.5 py-1 rounded-full font-medium status-${o.status}">${o.status}</span></td>
+                <td class="px-4 py-3">
+                  ${o.receipt_image_url
+                    ? `<button onclick="viewReceipt('${o.receipt_image_url.substring(0, 50)}')" class="text-xs text-green-600 hover:underline"><i class="fas fa-eye mr-1"></i>View</button>`
+                    : `<span class="text-xs text-orange-400"><i class="fas fa-exclamation-triangle mr-1"></i>Pending</span>`
+                  }
+                </td>
+                <td class="px-4 py-3">
+                  <select onchange="updateOrderStatus(${o.id}, this.value)"
+                    class="text-xs border rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-green-400">
+                    ${['pending','confirmed','preparing','ready','completed','cancelled'].map(s => `<option value="${s}" ${o.status === s ? 'selected' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</option>`).join('')}
+                  </select>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `
+}
+
+function viewReceipt(urlStart) {
+  showToast('Receipt image stored as base64 data', 'default')
+}
+
+async function updateOrderStatus(id, status) {
+  try {
+    await axios.put('/api/admin/orders/' + id + '/status', { status }, { headers: { Authorization: 'Bearer ' + authToken } })
+    showToast('Order #' + id + ' → ' + status, 'success')
+    if (window._adminAllOrders) {
+      const order = window._adminAllOrders.find(o => o.id === id)
+      if (order) order.status = status
+    }
+  } catch { showToast('Failed to update', 'error') }
+}
+
+// --- ADMIN USERS ---
+async function loadAdminUsers() {
+  const el = document.getElementById('adminContent')
+  el.innerHTML = '<div class="flex justify-center py-12"><i class="fas fa-circle-notch spinner text-green-500 text-3xl"></i></div>'
+  try {
+    const res = await axios.get('/api/admin/users', { headers: { Authorization: 'Bearer ' + authToken } })
+    const users = res.data.users
+
+    el.innerHTML = `
+      <div class="mb-6">
+        <h1 class="text-2xl font-bold text-gray-800">Users</h1>
+        <p class="text-gray-500 text-sm">${users.length} registered users</p>
+      </div>
+      <div class="bg-white rounded-2xl border shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead class="bg-gray-50 border-b"><tr>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Student</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Matric No.</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Phone</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Hostel</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Role</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Status</th>
+              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Action</th>
+            </tr></thead>
+            <tbody>
+              ${users.map(u => `
+                <tr class="border-b hover:bg-gray-50">
+                  <td class="px-4 py-3">
+                    <p class="font-medium text-gray-800">${u.name}</p>
+                    <p class="text-xs text-gray-400">${u.email}</p>
+                  </td>
+                  <td class="px-4 py-3 text-gray-500 text-xs">${u.matric_number || '—'}</td>
+                  <td class="px-4 py-3 text-gray-500 text-xs">${u.phone}</td>
+                  <td class="px-4 py-3 text-gray-500 text-xs">${u.hostel || '—'}</td>
+                  <td class="px-4 py-3"><span class="text-xs px-2 py-0.5 rounded-full ${u.role === 'admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}">${u.role}</span></td>
+                  <td class="px-4 py-3"><span class="text-xs px-2 py-0.5 rounded-full ${u.is_blocked ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-700'}">${u.is_blocked ? 'Blocked' : 'Active'}</span></td>
+                  <td class="px-4 py-3">
+                    ${u.role !== 'admin' ? `<button onclick="toggleBlockUser(${u.id}, ${u.is_blocked})" class="text-xs ${u.is_blocked ? 'text-green-600 hover:underline' : 'text-red-500 hover:underline'}">${u.is_blocked ? 'Unblock' : 'Block'}</button>` : '<span class="text-xs text-gray-300">Protected</span>'}
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `
+  } catch (e) {
+    el.innerHTML = '<div class="text-red-500 text-center py-8">Failed to load users</div>'
+  }
+}
+
+async function toggleBlockUser(id, currentBlocked) {
+  try {
+    await axios.put('/api/admin/users/' + id + '/block', { is_blocked: !currentBlocked }, { headers: { Authorization: 'Bearer ' + authToken } })
+    showToast(currentBlocked ? 'User unblocked' : 'User blocked', 'success')
+    loadAdminUsers()
+  } catch { showToast('Failed', 'error') }
+}
+
+// ============================================================
+// INIT
+// ============================================================
+window.addEventListener('DOMContentLoaded', async () => {
+  await checkAuth()
+  loadRestaurants()
+})
+</script>
+</body>
+</html>

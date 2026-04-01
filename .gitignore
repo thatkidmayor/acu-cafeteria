@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Wrangler local state (local D1 database, etc.)
+.wrangler/
+
+# Environment variables
+.env
+.env.local
+.dev.vars
+
+# PM2 logs
+.pm2/
+logs/
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Backup files
+*.backup
+*.bak
+*.tar.gz
+*.zip
+
+# TypeScript
+*.tsbuildinfo
